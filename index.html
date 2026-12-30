@@ -76,6 +76,24 @@ function cents(s){s=String(s).replace(/[R$\s]/g,'');if(s.includes(','))s=s.repla
 const txt=c=>(c/100).toFixed(2).replace('.',',');
 const CATS={despesa:['Moradia','Mercado','Alimentação','Transporte','Saúde','Cartão','Lazer','Educação','Assinaturas','Outros'],receita:['Salário','Cartão refeição','Cartão alimentação','Cartão combustível','Outros']};
 
+const SUBS={'Moradia':['Aluguel','Financiamento','Condomínio','Energia','Água','Gás','Internet','IPTU','Manutenção'],
+'Mercado':['Compras do mês','Feira','Açougue','Padaria','Limpeza','Higiene'],
+'Alimentação':['Restaurante','Lanche','Delivery','Café'],
+'Transporte':['Combustível','Transporte público','Aplicativo','Parcela do veículo','Seguro','IPVA','Manutenção','Estacionamento'],
+'Saúde':['Plano de saúde','Farmácia','Consulta','Exames','Dentista','Academia'],
+'Cartão':['Fatura','Anuidade'],
+'Lazer':['Passeio','Viagem','Cinema e shows','Presentes'],
+'Educação':['Mensalidade','Curso','Material escolar','Livros'],
+'Assinaturas':['Streaming','Celular','Aplicativos'],
+'Salário':['Salário mensal','Adiantamento','13º salário','Férias','PLR'],
+'Cartão refeição':BENEF(),'Cartão alimentação':BENEF(),
+'Cartão combustível':['Alelo','Caju','Flash','Mercado Pago','Pluxee (Sodexo)','Swile','Ticket Car','Ticket Log','ValeCard','Veloe','VR']};
+function BENEF(){return['Alelo','Ben','BTG','C6','Caju','Flash','Green Card','iFood Benefícios','Mercado Pago','Pluxee (Sodexo)','Swile','Ticket','UP Brasil','Vegas Card','Verocard','VR']}
+const NOVA='+ Criar outra…';
+function opSubs(cat,atual){
+  const l=[...new Set([...(SUBS[cat]||[]),...db.itens.filter(i=>i.cat===cat&&i.sub).map(i=>i.sub),...(atual?[atual]:[])])];
+  return[['','Nenhuma'],...l.map(x=>[x,x]),[NOVA,NOVA]];
+}
 function ocorrencia(it,ym){
   const n=diffM(it.inicio.slice(0,7),ym);
   if(n<0||(it.fim&&ym>it.fim)||it.skip?.[ym])return null;
@@ -135,7 +153,7 @@ function oferecer(it){
 let tab='mes', mes=hoje().slice(0,7), filtro='despesa';
 const linha=o=>{const d=o.it.tipo==='despesa',late=d&&!o.pago&&o.data<hoje();
   return`<div class="row"><button class="chk ${o.pago?'on':''}" data-a="pagar" data-id="${o.it.id}" data-ym="${o.ym}" aria-label="${d?'Marcar como paga':'Marcar como recebida'}">${o.pago?'✓':''}</button>
-  <div class="t" data-a="editar" data-id="${o.it.id}" data-ym="${o.ym}">${esc(o.it.nome)} ${o.parc?`<small>${o.parc}</small>`:''}<br><small class="${late?'red':''}">${br(o.data)} · ${esc(o.it.cat)}${late?' · atrasada':''}</small></div>
+  <div class="t" data-a="editar" data-id="${o.it.id}" data-ym="${o.ym}">${esc(o.it.nome)} ${o.parc?`<small>${o.parc}</small>`:''}<br><small class="${late?'red':''}">${br(o.data)} · ${esc(o.it.cat)}${o.it.sub&&o.it.sub!==o.it.nome?' › '+esc(o.it.sub):''}${late?' · atrasada':''}</small></div>
   <div class="v ${d?'':'green'}">${d?'':'+ '}${R(o.valor)}</div></div>`};
 const bloco=(a,vazio)=>`<div class="card">${a.length?a.map(linha).join(''):`<span class="mut">${vazio}</span>`}</div>`;
 const nav=()=>`<div class="month"><button data-a="mes" data-n="-1" aria-label="Mês anterior">‹</button><b data-a="agora">${nomeMes(mes)}</b><button data-a="mes" data-n="1" aria-label="Próximo mês">›</button></div>`;
@@ -195,9 +213,11 @@ function formItem(it,ym,tipo){
   const data=it?o.data:(mes===hoje().slice(0,7)?hoje():mes+'-01');
   abrir(`<h1>${it?'Editar':'Nova'} ${t}</h1>
   ${it?'':`<div class="seg"><button data-x="tipo" data-v="despesa" class="${t==='despesa'?'on':''}">Despesa</button><button data-x="tipo" data-v="receita" class="${t==='receita'?'on':''}">Receita</button></div>`}
-  ${campo('nome','Descrição',it?.nome,'placeholder="Ex.: Aluguel"')}
   ${campo('valor',it?.rec==='parcelada'||!it?'Valor (se parcelada, de cada parcela)':'Valor',it?txt(o.valor):'','inputmode="decimal" placeholder="0,00"')}
   ${sel('cat','Categoria',[...new Set([...CATS[t],...(it?[it.cat]:[])])].map(c=>[c,c]),it?.cat)}
+  ${sel('sub','Subcategoria',opSubs(it?.cat||CATS[t][0],it?.sub),it?.sub||'')}
+  <div id="nw" hidden>${campo('novasub','Nome da nova subcategoria')}</div>
+  ${campo('nome','Descrição (opcional se escolher subcategoria)',it?.nome,'placeholder="Ex.: conta de janeiro"')}
   ${it?'':sel('rec','Repetição',[['unica','Variável (uma vez)'],['fixa','Fixa (todo mês)'],['parcelada','Parcelada']],'unica')}
   <div id="pw" ${it?.rec==='parcelada'?'':'hidden'}>${campo('parc','Número total de parcelas',it?.parcelas||2,'inputmode="numeric"')}</div>
   ${it&&it.rec!=='unica'?sel('escopo','Aplicar alteração',it.rec==='fixa'?[['um','Só neste mês'],['frente','Deste mês em diante']]:[['um','Só nesta parcela'],['tudo','Em todas as parcelas']],'um'):''}
@@ -205,13 +225,14 @@ function formItem(it,ym,tipo){
   ${acoes('salvarItem',it?`<div class="acts"><button class="d" data-x="excluir">Excluir</button></div>`:'')}`);
 }
 function salvarItem(){
-  const nome=$('#nome').value.trim(),valor=cents($('#valor').value),data=$('#data').value,cat=$('#cat').value;
+  const nome=$('#nome').value.trim(),valor=cents($('#valor').value),data=$('#data').value,cat=$('#cat').value,sub=$('#sub').value===NOVA?$('#novasub').value.trim():$('#sub').value,titulo=nome||sub;
   const{it,ym,tipo}=ctx,rec=it?it.rec:$('#rec').value,parcelas=rec==='parcelada'?parseInt($('#parc').value,10):0;
-  if(!nome)return erro('Escreva uma descrição.');
+  if($('#sub').value===NOVA&&!sub)return erro('Dê um nome à subcategoria.');
+  if(!titulo)return erro('Escolha uma subcategoria ou escreva uma descrição.');
   if(!(valor>0))return erro('Informe um valor maior que zero.');
   if(!data)return erro('Escolha a data.');
   if(rec==='parcelada'&&!(parcelas>=2&&parcelas<=480))return erro('Parcelas: de 2 a 480.');
-  const base={nome,cat,valor};
+  const base={nome:titulo,cat,sub,valor};
   let alvo=it;
   if(!it)db.itens.push(alvo={id:uid(),tipo,rec,inicio:data,parcelas,pagos:{},ovr:{},skip:{},...base});
   else if(it.rec==='unica'){Object.assign(it,base,{inicio:data,pagos:it.pagos[ym]?{[data.slice(0,7)]:true}:{},ovr:{}})}
@@ -219,7 +240,7 @@ function salvarItem(){
     const escopo=$('#escopo').value,antes=ocorrencia(it,ym);
     if(data.slice(0,7)!==ym)return erro('Em contas que se repetem, mude só o dia, mantendo o mês.');
     if(escopo==='um'){
-      if(nome!==it.nome||cat!==it.cat||data!==antes.data||(it.rec==='parcelada'&&parcelas!==it.parcelas))return erro('Só o valor pode mudar em um único mês. Para o resto, mude a opção "Aplicar alteração".');
+      if(titulo!==it.nome||cat!==it.cat||sub!==(it.sub||'')||data!==antes.data||(it.rec==='parcelada'&&parcelas!==it.parcelas))return erro('Só o valor pode mudar em um único mês. Para o resto, mude a opção "Aplicar alteração".');
       it.ovr[ym]=valor;
     }else if(escopo==='tudo'){
       const dia=data.slice(8);Object.assign(it,base,{parcelas,inicio:it.inicio.slice(0,8)+dia,ovr:{}});
@@ -315,7 +336,10 @@ document.addEventListener('click',e=>{
   else if(a==='exportar')exportar();
   else if(a==='importar')importar();
 });
-document.addEventListener('change',e=>{if(e.target.id==='rec')$('#pw').hidden=e.target.value!=='parcelada'});
+document.addEventListener('change',e=>{
+  if(e.target.id==='cat'){$('#sub').innerHTML=opSubs(e.target.value).map(([k,t])=>`<option value="${esc(k)}">${esc(t)}</option>`).join('');$('#nw').hidden=true}
+  if(e.target.id==='sub')$('#nw').hidden=e.target.value!==NOVA;
+  if(e.target.id==='rec')$('#pw').hidden=e.target.value!=='parcelada'});
 $('#fab').onclick=()=>tab==='cofre'?formMeta():formItem(null,null,tab==='lanc'?filtro:'despesa');
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 const hot=window.claude?.hot;
