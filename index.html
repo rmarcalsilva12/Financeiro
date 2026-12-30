@@ -74,7 +74,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* "1.234,56" ou "1234.56" -> centavos */
 function cents(s){s=String(s).replace(/[R$\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=Number(s);return s&&isFinite(n)?Math.round(n*100):NaN}
 const txt=c=>(c/100).toFixed(2).replace('.',',');
-const CATS={despesa:['Moradia','Mercado','Alimentação','Transporte','Saúde','Cartão','Lazer','Educação','Assinaturas','Outros'],receita:['Salário','Extra','Vendas','Outros']};
+const CATS={despesa:['Moradia','Mercado','Alimentação','Transporte','Saúde','Cartão','Lazer','Educação','Assinaturas','Outros'],receita:['Salário','Cartão refeição','Cartão alimentação','Cartão combustível','Outros']};
 
 function ocorrencia(it,ym){
   const n=diffM(it.inicio.slice(0,7),ym);
@@ -197,7 +197,7 @@ function formItem(it,ym,tipo){
   ${it?'':`<div class="seg"><button data-x="tipo" data-v="despesa" class="${t==='despesa'?'on':''}">Despesa</button><button data-x="tipo" data-v="receita" class="${t==='receita'?'on':''}">Receita</button></div>`}
   ${campo('nome','Descrição',it?.nome,'placeholder="Ex.: Aluguel"')}
   ${campo('valor',it?.rec==='parcelada'||!it?'Valor (se parcelada, de cada parcela)':'Valor',it?txt(o.valor):'','inputmode="decimal" placeholder="0,00"')}
-  ${sel('cat','Categoria',CATS[t].map(c=>[c,c]),it?.cat)}
+  ${sel('cat','Categoria',[...new Set([...CATS[t],...(it?[it.cat]:[])])].map(c=>[c,c]),it?.cat)}
   ${it?'':sel('rec','Repetição',[['unica','Variável (uma vez)'],['fixa','Fixa (todo mês)'],['parcelada','Parcelada']],'unica')}
   <div id="pw" ${it?.rec==='parcelada'?'':'hidden'}>${campo('parc','Número total de parcelas',it?.parcelas||2,'inputmode="numeric"')}</div>
   ${it&&it.rec!=='unica'?sel('escopo','Aplicar alteração',it.rec==='fixa'?[['um','Só neste mês'],['frente','Deste mês em diante']]:[['um','Só nesta parcela'],['tudo','Em todas as parcelas']],'um'):''}
