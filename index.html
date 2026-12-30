@@ -109,23 +109,28 @@ function mensagem(){
   const topo=h===quintoUtil(h.slice(0,7))?'Hoje é o 5º dia útil: o salário já deve estar na conta.':h.endsWith('-20')?'Hoje é dia 20: o adiantamento já deve estar na conta.':'Resumo das minhas contas';
   return topo+'\n\n'+(todas.length?'Contas em aberto:\n'+todas.map(o=>`• ${br(o.data)} - ${o.it.nome}${o.parc?' ('+o.parc+')':''}: ${R(o.valor)}`).join('\n')+'\n\nTotal: '+R(soma(todas)):'Nenhuma conta em aberto.');
 }
-const zap=()=>`<a class="zap" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(mensagem())}">Enviar resumo no WhatsApp</a>`;
-function calendario(){
+const zap=()=>`<a class="zap" target="_blank" rel="noopener" href="https://wa.me/${/^\d{10,11}$/.test(db.zap)?'55'+db.zap:''}?text=${encodeURIComponent(mensagem())}">Enviar resumo no WhatsApp</a>`;
+function calendario(so){
   const h=hoje(),ev=[],t=s=>String(s).replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,'\\n');
   const stamp=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
-  const add=(uid,data,titulo,alarme)=>ev.push('BEGIN:VEVENT',`UID:${uid}@meufinanceiro`,'DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+data.replace(/-/g,''),'DTEND;VALUE=DATE:'+maisDias(data,1).replace(/-/g,''),'SUMMARY:'+t(titulo),'DESCRIPTION:'+t('Abra o Meu Financeiro e envie o resumo no WhatsApp.\n'+location.href.split('#')[0]),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+t(titulo),'TRIGGER:'+alarme,'END:VALARM','END:VEVENT');
+  const add=(uid,data,titulo,alarme)=>ev.push('BEGIN:VEVENT',`UID:${uid}@meufinanceiro`,'DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+data.replace(/-/g,''),'DTEND;VALUE=DATE:'+maisDias(data,1).replace(/-/g,''),'SUMMARY:'+t(titulo),'DESCRIPTION:'+t('Abra o Meu Financeiro e envie o resumo no WhatsApp.\n'+location.href.split('#')[0]),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+t(titulo),'TRIGGER:'+alarme,'END:VALARM',...(alarme==='-PT15H'?['BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+t(titulo),'TRIGGER:PT9H','END:VALARM']:[]),'END:VEVENT');
   for(let n=0;n<12;n++){const ym=addM(h.slice(0,7),n),q=quintoUtil(ym),vinte=ym+'-20';
-    if(q>=h)add('sal-'+ym,q,'Salário na conta: confira as contas em aberto','PT9H');
-    if(vinte>=h)add('adi-'+ym,vinte,'Adiantamento na conta: confira as contas em aberto','PT9H');
-    for(const o of doMes(ym))if(o.it.tipo==='despesa'&&!o.pago&&o.data>=h)add(o.it.id+'-'+ym,o.data,`Pagar ${o.it.nome}${o.parc?' '+o.parc:''}: ${R(o.valor)}`,'-PT15H');
+    if(!so&&q>=h)add('sal-'+ym,q,'Salário na conta: confira as contas em aberto','PT9H');
+    if(!so&&vinte>=h)add('adi-'+ym,vinte,'Adiantamento na conta: confira as contas em aberto','PT9H');
+    for(const o of doMes(ym))if((!so||o.it.id===so)&&o.it.tipo==='despesa'&&!o.pago&&o.data>=h)add(o.it.id+'-'+ym,o.data,`Pagar ${o.it.nome}${o.parc?' '+o.parc:''}: ${R(o.valor)}`,'-PT15H');
   }
   return['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Meu Financeiro//PT',...ev,'END:VCALENDAR'].join('\r\n');
 }
-function alertas(){
+function alertas(so){
   if(window.claude)return erroAlerta('Os alertas só podem ser baixados no app instalado, não neste link de teste.');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([calendario()],{type:'text/calendar;charset=utf-8'}));a.download='alertas-financeiro.ics';document.body.appendChild(a);a.click();a.remove();
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([calendario(so)],{type:'text/calendar;charset=utf-8'}));a.download=so?'lembrete.ics':'alertas-financeiro.ics';document.body.appendChild(a);a.click();a.remove();
 }
 const erroAlerta=m=>{$('#avisoAlerta').textContent=m};
+const temFuturo=id=>calendario(id).includes('BEGIN:VEVENT');
+function oferecer(it){
+  if(window.claude||!temFuturo(it.id))return;
+  abrir(`<h1>Despesa salva</h1><p class="mut">Quer um lembrete de "${esc(it.nome)}" no Calendário, na véspera e no dia do vencimento?</p><div class="acts"><button data-x="fechar">Agora não</button><button class="p" data-x="lembrar" data-v="${it.id}">Criar lembrete</button></div>`);
+}
 
 let tab='mes', mes=hoje().slice(0,7), filtro='despesa';
 const linha=o=>{const d=o.it.tipo==='despesa',late=d&&!o.pago&&o.data<hoje();
@@ -168,7 +173,7 @@ cofre(){
   :'<div class="card mut">Nenhuma meta ainda. Toque em + para criar, por exemplo "Reserva" com R$ 200,00 por mês.</div>');
 },
 ajustes(){
-  return`<h1>Alertas</h1><div class="card"><p class="mut">Cria avisos no Calendário do iPhone para os próximos 12 meses: cada conta (às 9h da véspera), o 5º dia útil e o dia 20 (às 9h). Depois de mudar suas contas, apague o calendário antigo e baixe de novo.</p><div class="acts"><button class="p" data-a="alertas">Baixar alertas</button></div><div class="err" id="avisoAlerta"></div></div><h1>Backup</h1><div class="card"><p class="mut">Seus dados ficam somente neste aparelho. Faça um backup de vez em quando e guarde em Notas ou Arquivos.</p>
+  return`<h1>WhatsApp</h1><div class="card"><label for="zapnum">Seu número com DDD</label><input id="zapnum" type="tel" inputmode="numeric" placeholder="11 91234-5678" value="${esc(db.zap||'')}"><div class="acts"><button class="p" data-a="numero">Salvar número</button></div><div class="err" id="avisoNum"></div></div><h1>Alertas</h1><div class="card"><p class="mut">Cria avisos no Calendário do iPhone para os próximos 12 meses: cada conta (às 9h da véspera), o 5º dia útil e o dia 20 (às 9h). Depois de mudar suas contas, apague o calendário antigo e baixe de novo.</p><div class="acts"><button class="p" data-a="alertas">Baixar alertas</button></div><div class="err" id="avisoAlerta"></div></div><h1>Backup</h1><div class="card"><p class="mut">Seus dados ficam somente neste aparelho. Faça um backup de vez em quando e guarde em Notas ou Arquivos.</p>
   <div class="acts"><button class="p" data-a="exportar">Exportar</button><button data-a="importar">Importar</button></div></div>`;
 }};
 
@@ -207,7 +212,8 @@ function salvarItem(){
   if(!data)return erro('Escolha a data.');
   if(rec==='parcelada'&&!(parcelas>=2&&parcelas<=480))return erro('Parcelas: de 2 a 480.');
   const base={nome,cat,valor};
-  if(!it)db.itens.push({id:uid(),tipo,rec,inicio:data,parcelas,pagos:{},ovr:{},skip:{},...base});
+  let alvo=it;
+  if(!it)db.itens.push(alvo={id:uid(),tipo,rec,inicio:data,parcelas,pagos:{},ovr:{},skip:{},...base});
   else if(it.rec==='unica'){Object.assign(it,base,{inicio:data,pagos:it.pagos[ym]?{[data.slice(0,7)]:true}:{},ovr:{}})}
   else{
     const escopo=$('#escopo').value,antes=ocorrencia(it,ym);
@@ -220,12 +226,13 @@ function salvarItem(){
     }else if(ym===it.inicio.slice(0,7)){Object.assign(it,base,{inicio:data,ovr:{}})}
     else{
       const depois=o=>Object.fromEntries(Object.entries(o).filter(([k])=>k>=ym)),ant=o=>Object.fromEntries(Object.entries(o).filter(([k])=>k<ym));
-      db.itens.push({...it,...base,id:uid(),inicio:data,pagos:depois(it.pagos),ovr:{},skip:depois(it.skip)});
+      db.itens.push(alvo={...it,...base,id:uid(),inicio:data,pagos:depois(it.pagos),ovr:{},skip:depois(it.skip)});
       Object.assign(it,{fim:addM(ym,-1),pagos:ant(it.pagos),ovr:ant(it.ovr),skip:ant(it.skip)});
     }
   }
   if(!it)mes=data.slice(0,7);
   fechar();save();
+  if(tipo==='despesa')oferecer(alvo);
 }
 function excluir(){
   const{it,ym}=ctx;
@@ -288,7 +295,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a],[data-x]');
   if(!b){if(e.target.id==='sheet')fechar();return}
   const{a,x,v,id,ym,n,s}=b.dataset;
-  if(x){({fechar,salvarItem,salvarMeta,salvarMov,excluir,aplicar,
+  if(x){({fechar,salvarItem,lembrar:()=>{alertas(v);fechar()},salvarMeta,salvarMov,excluir,aplicar,
     del:()=>del(v),
     tipo:()=>{const k={nome:$('#nome').value,valor:$('#valor').value,data:$('#data').value};formItem(null,null,v);for(const i in k)$('#'+i).value=k[i]},
     excluirMeta:()=>abrir(`<h1>Excluir a meta "${esc(ctx.m.nome)}"?</h1><p class="mut">O histórico guardado nela também será apagado.</p><div class="acts"><button data-x="fechar">Cancelar</button><button class="d" data-x="confMeta">Excluir</button></div>`),
@@ -304,6 +311,7 @@ document.addEventListener('click',e=>{
   else if(a==='meta')formMeta(meta(id));
   else if(a==='mov')formMov(meta(id),+s);
   else if(a==='alertas')alertas();
+  else if(a==='numero'){const n=$('#zapnum').value.replace(/\D/g,'');if(n&&(n.length<10||n.length>11))return void($('#avisoNum').textContent='Digite o DDD e o número.');db.zap=n;save();$('#avisoNum').textContent='Número salvo.'}
   else if(a==='exportar')exportar();
   else if(a==='importar')importar();
 });
